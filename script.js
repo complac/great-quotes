@@ -1,5 +1,5 @@
 const quotes = [
-    { text: "The only way to do great work is to love what you do. ", author: "Steve Jobs" },
+    { text: "The only way to do great work is to love what you do.", author: "Steve Jobs" },
     { text: "Do not be afraid of an army of lions led by sheep. Be afraid of an army of sheep led by a lion.", author: "Alexander the Great" },
     { text: "If you ask the grass, the zebra is the monster and the lion is the protector.", author: "Unknown" },
     { text: "Life is what happens when you're busy making other plans.", author: "John Lennon" },
@@ -147,33 +147,158 @@ const poems = [
 })();
 
 // ============================================================
-//  AUDIO — plays on first interaction, mute/unmute toggle
+//  AUDIO — music, mute button, and the hover volume slider
 // ============================================================
 (function () {
     const audio   = document.getElementById("bg-audio");
     const muteBtn = document.getElementById("mute-btn");
     const iconOn  = document.getElementById("icon-sound");
     const iconOff = document.getElementById("icon-mute");
+    const control = document.getElementById("volume-control");
+    const track   = document.getElementById("vol-slider");
+    if (!audio || !muteBtn || !control || !track) return;
 
-    audio.volume = 1;
-    let started = false;
+    const STORAGE_KEY = "gq-volume";
+    const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
-    // Try autoplay immediately, fall back to first interaction
-    audio.play().catch(() => {
-        function startAudio() {
-            if (started) return;
-            started = true;
-            audio.play().catch(() => {});
-            document.removeEventListener("click", startAudio);
+    // Can this browser set audio.volume? (iPhones and iPads ignore it.)
+    const probe = new Audio();
+    probe.volume = 0.5;
+    const nativeVolume = probe.volume === 0.5;
+
+    // Start quiet (30%) and remember the last level between visits
+    let volume = 0.3;
+    try {
+        const saved = parseFloat(localStorage.getItem(STORAGE_KEY));
+        if (!isNaN(saved)) volume = clamp(saved, 0, 1);
+    } catch (e) {}
+
+    // iPhone fallback: apply the volume through a Web Audio gain node.
+    // It has to be created after a tap, so it is set up lazily.
+    let audioCtx = null, gainNode = null;
+    function unlockWebAudio() {
+        if (nativeVolume) return;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        try {
+            if (!audioCtx) {
+                audioCtx = new AC();
+                const src = audioCtx.createMediaElementSource(audio);
+                gainNode = audioCtx.createGain();
+                gainNode.gain.value = volume;
+                src.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+            }
+            if (audioCtx.state === "suspended") audioCtx.resume();
+        } catch (err) {}
+    }
+
+    // Update the slider fill, the screen-reader value, and the speaker icon
+    function render() {
+        const pct = Math.round(volume * 100);
+        control.style.setProperty("--vol", pct + "%");
+        track.setAttribute("aria-valuenow", String(pct));
+        const silent = audio.muted || volume === 0;
+        iconOn.style.display  = silent ? "none"  : "block";
+        iconOff.style.display = silent ? "block" : "none";
+    }
+
+    function setVolume(v) {
+        volume = clamp(v, 0, 1);
+        if (volume > 0 && audio.muted) audio.muted = false;
+        if (nativeVolume) {
+            audio.volume = volume;
+        } else {
+            unlockWebAudio();
+            if (gainNode) gainNode.gain.value = volume;
         }
-        document.addEventListener("click", startAudio);
+        try { localStorage.setItem(STORAGE_KEY, String(volume)); } catch (e) {}
+        render();
+    }
+
+    // Keep the slider open for a moment after touch, scroll or drag
+    let hideTimer = null;
+    function showPanel() {
+        control.classList.add("open");
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(() => control.classList.remove("open"), 2500);
+    }
+
+    // ---- dragging / clicking the slider (mouse, touch, pen) ----
+    let dragging = false;
+    function volumeFromPointer(e) {
+        const r = track.getBoundingClientRect();
+        if (!r.height) return;
+        setVolume(1 - (e.clientY - r.top) / r.height);   // top = loud, bottom = quiet
+        showPanel();
+    }
+
+    track.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        try { track.setPointerCapture(e.pointerId); } catch (err) {}
+        volumeFromPointer(e);
+        e.preventDefault();
+    });
+    track.addEventListener("pointermove", (e) => {
+        if (dragging) volumeFromPointer(e);
+    });
+    function endDrag(e) {
+        dragging = false;
+        try { track.releasePointerCapture(e.pointerId); } catch (err) {}
+    }
+    track.addEventListener("pointerup", endDrag);
+    track.addEventListener("pointercancel", endDrag);
+
+    // ---- keyboard: arrows, PageUp/PageDown, Home/End ----
+    track.addEventListener("keydown", (e) => {
+        const step = { ArrowUp: 0.05, ArrowRight: 0.05, ArrowDown: -0.05, ArrowLeft: -0.05,
+                       PageUp: 0.1, PageDown: -0.1 }[e.key];
+        if (step !== undefined) {
+            setVolume(volume + step);
+        } else if (e.key === "Home") {
+            setVolume(0);
+        } else if (e.key === "End") {
+            setVolume(1);
+        } else {
+            return;
+        }
+        e.preventDefault();
     });
 
-    // Mute / unmute toggle
+    // ---- mouse wheel over the speaker or slider changes the volume ----
+    control.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        setVolume(volume - Math.sign(e.deltaY) * 0.05);
+        showPanel();
+    }, { passive: false });
+
+    // ---- mute / unmute ----
     muteBtn.addEventListener("click", (e) => {
-        e.stopPropagation(); // don't double-trigger startAudio
+        e.stopPropagation();                 // don't double-trigger startAudio
+        unlockWebAudio();
         audio.muted = !audio.muted;
-        iconOn.style.display  = audio.muted ? "none"  : "block";
-        iconOff.style.display = audio.muted ? "block" : "none";
+        if (!audio.muted && volume === 0) setVolume(0.3);   // unmuting at 0 gives some sound
+        render();
+        showPanel();
     });
+
+    // ---- start playing ----
+    if (nativeVolume) audio.volume = volume;
+    render();
+
+    let started = false;
+    // Try autoplay immediately, fall back to first interaction
+    const attempt = audio.play();
+    if (attempt && attempt.catch) {
+        attempt.catch(() => {
+            function startAudio() {
+                if (started) return;
+                started = true;
+                unlockWebAudio();
+                audio.play().catch(() => {});
+                document.removeEventListener("click", startAudio);
+            }
+            document.addEventListener("click", startAudio);
+        });
+    }
 })();

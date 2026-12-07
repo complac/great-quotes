@@ -187,16 +187,21 @@ body {
     color: rgba(255, 255, 255, 0.35);
 }
 
-/* ---------- mute button (bottom right) ---------- */
-.mute-btn {
+/* ---------- volume control (bottom right) ---------- */
+.volume-control {
     position: fixed;
-    right: 20px;
-    bottom: 20px;
+    right: max(20px, env(safe-area-inset-right, 0px));
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
     z-index: 5;
+    --vol: 30%;                       /* kept up to date by script.js */
+}
+
+.mute-btn {
     width: 40px;
     height: 40px;
     display: grid;
     place-items: center;
+    padding: 0;
     color: rgba(255, 255, 255, 0.7);
     background: rgba(255, 255, 255, 0.1);
     -webkit-backdrop-filter: blur(16px);
@@ -212,9 +217,83 @@ body {
     background: rgba(255, 255, 255, 0.18);
 }
 
+/* The slider floats above the button. Its bottom padding bridges the gap
+   so the mouse can travel from the button to the slider without it closing. */
+.volume-panel {
+    position: absolute;
+    left: 50%;
+    bottom: 100%;
+    padding-bottom: 10px;
+    transform: translate(-50%, 8px) scale(0.96);
+    transform-origin: bottom center;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.22s ease,
+                transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+                visibility 0s linear 0.3s;
+}
+
+/* show it: hover (mouse), .open (taps, scrolling, dragging) or keyboard focus */
+.volume-control.open .volume-panel,
+.volume-control:has(:focus-visible) .volume-panel {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translate(-50%, 0) scale(1);
+    transition: opacity 0.22s ease,
+                transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+                visibility 0s;
+}
+
+@media (hover: hover) {
+    .volume-control:hover .volume-panel {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transform: translate(-50%, 0) scale(1);
+        transition: opacity 0.22s ease,
+                    transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+                    visibility 0s;
+    }
+}
+
+/* slim iPhone-style pill: white fill rises from the bottom */
+.vol-slider {
+    position: relative;
+    width: 34px;
+    height: 140px;
+    border-radius: 17px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.22);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    backdrop-filter: blur(24px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
+    cursor: pointer;
+    touch-action: none;               /* dragging with a finger won't scroll the page */
+    -webkit-user-select: none;
+    user-select: none;
+    outline: none;
+}
+
+.vol-slider:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.8);
+    outline-offset: 3px;
+}
+
+.vol-fill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--vol);
+    background: rgba(255, 255, 255, 0.92);
+}
+
 /* ---------- accessibility ---------- */
 :focus-visible {
-    outline: 2px solid rgba(255, 255, 255, 0.18);
+    outline: 2px solid rgba(255, 255, 255, 0.8);
     outline-offset: 3px;
 }
 

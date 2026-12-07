@@ -4,7 +4,7 @@ const quotes = [
     { text: "If you ask the grass, the zebra is the monster and the lion is the protector.", author: "Unknown" },
     { text: "Life is what happens when you're busy making other plans.", author: "John Lennon" },
     { text: "The future belongs to those who believe in the beauty of their dreams.", author: "Eleanor Roosevelt" },
-    { text: "It is during our darkest moments that we must focus to see the light.", author: "Aristotle" },
+    { text: "It is during our darkest moments that we must focus to see the light. ", author: "Aristotle" },
     { text: "Be yourself; everyone else is already taken.", author: "Oscar Wilde" },
     { text: "In the middle of difficulty lies opportunity.", author: "Albert Einstein" },
     { text: "The wound is the place where the light enters you.", author: "Rumi" },
